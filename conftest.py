@@ -1,6 +1,6 @@
 ﻿import threading
 import time
-import json
+import traceback
 import random
 import string
 import pytest
@@ -44,7 +44,6 @@ def unique_courier_data():
         "phone": phone
     }
 
-
 @pytest.fixture
 def created_courier(client, unique_courier_data):
     """
@@ -62,7 +61,28 @@ def created_courier(client, unique_courier_data):
     except Exception as e:
         print(f"Ошибка при удалении курьера {courier_id}: {e}")
 
-
 # --- НОВЫЙ Allure-хук для автоматических вложений при падении ---
 
-...
+@pytest.hookimpl(tryfirst=True, hookwrapper=True)
+def pytest_runtest_makereport(item, call):
+    """Прикладывает диагностику к отчёту Allure при падении теста."""
+    outcome = yield
+    report = outcome.get_result()
+
+    if report.when == "call" and report.failed:
+        if call.excinfo is not None:
+            
+            content = "".join(
+                traceback.format_exception(
+                    call.excinfo.type, call.excinfo.value, call.excinfo.tb
+                )
+            )
+        else:
+            
+            content = report.longreprtext if hasattr(report, "longreprtext") else str(report.longrepr)
+
+        allure.attach(
+            content,
+            name=f"Диагностика падения: {item.name}",
+            attachment_type=allure.attachment_type.TEXT,
+        )
